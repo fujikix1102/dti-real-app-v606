@@ -6,6 +6,15 @@ from pathlib import Path
 
 import numpy as np
 import requests
+from dti_ui_v1.services.legacy_runtime import (
+    PUBLIC_CLASS_ENDPOINT,
+    vanilla_request,
+    vanilla_response,
+)
+from dti_ui_v1.services.run_store import (
+    get_run_artifact_store_status,
+    save_run_artifact,
+)
 
 
 def dom_safe_json_box(obj, label="Result"):
@@ -252,8 +261,6 @@ def _dti_warmup_urls_for_endpoint_v2(endpoint):
         return []
     return [
         f"{base}/health",
-        f"{base}/axiclass/status",
-        f"{base}/axiclass/fixed-example-status",
     ]
 
 def _dti_warmup_public_api_v2(endpoint, timeout_sec=60):
@@ -3058,10 +3065,10 @@ def _dti_default_7b_live_endpoint_public_local_v1():
     public_endpoint = _dti_get_public_live_vanilla_endpoint_v1()
     if public_endpoint:
         return public_endpoint
-    return "http://127.0.0.1:8011/axiclass/live-vanilla-probe"
+    return PUBLIC_CLASS_ENDPOINT
 
 def _dti_is_public_7b_endpoint_configured_v1():
-    return bool(_dti_get_public_live_vanilla_endpoint_v1())
+    return _dti_default_7b_live_endpoint_public_local_v1().startswith("https://")
 
 def _dti_7b_endpoint_mode_notice_v1():
     if _dti_is_public_7b_endpoint_configured_v1():
@@ -10962,9 +10969,10 @@ type="primary",
                 if _dti_is_disabled_endpoint_literal_v1(live_probe_url):
                     _dti_local_endpoint_disabled_notice_v1()
                     st.stop()
+                submitted_payload_7b = vanilla_request(live_probe_url, live_payload)
                 cached_result_7b = _dti_post_json_endpoint_cached_or_uncached_v2(
                     live_probe_url,
-                    live_payload,
+                    submitted_payload_7b,
                     240,
                     "7b_vanilla_profile_probe",
                     use_cache=use_7b_cache,
@@ -10974,7 +10982,7 @@ type="primary",
                 st.session_state["live_vanilla_probe_elapsed_sec_v606_8d"] = cached_result_7b["elapsed_sec"]
                 st.session_state["live_vanilla_probe_cache_meta_v606_8d"] = cached_result_7b["cache"]
 
-                data = cached_result_7b["body"]
+                data = vanilla_response(live_probe_url, cached_result_7b["body"])
                 st.write(f"HTTP status: {cached_result_7b['status_code']}")
                 st.caption(
                     "7b frontend cache: "
@@ -10993,7 +11001,7 @@ type="primary",
                 # /DTI_VANILLA_RESULT_RENDERER_CALL_V1B
 
                 if data.get("status") == "ok":
-                    st.success("Local vanilla CLASS live probe returned status: ok")
+                    st.success("Vanilla CLASS API check returned status: ok")
 
                     derived = data.get("derived_parameters", {})
                     if isinstance(derived, dict) and derived:
@@ -11038,7 +11046,7 @@ type="primary",
                         "Interpretation boundary: derived-parameter probe only; f_EDE is not used by vanilla CLASS here; sigma8/S8 from the sidebar are reference values, not inputs; this is not likelihood, posterior, Planck validation, or manuscript values."
                     )
                 else:
-                    st.warning("Local vanilla CLASS live probe did not return ok. Check that the 8011 API is running.")
+                    st.warning("Vanilla CLASS API check did not return ok. Review the API response.")
 
             except Exception as exc:
                 # DTI_FIX_MSG_DIRECT_BEFORE_USE_V1
@@ -12380,94 +12388,131 @@ def extract_external_class_api_payload_v606(text):
     return payload
 
 
-st.header("9. External CLASS API sandbox")
-try:
-    _dti_render_section9_visuals_v607()
-except Exception as _dti_graph_exc_9_v607:
-    st.caption(f"Section 9 audit visualization unavailable: {_dti_graph_exc_9_v607}")
-
-st.markdown("""
-<div class="boundary-card">
-<b>External compute mode:</b> this section sends the current parameter block to the public Render CLASS API backend.<br>
-<b>Compute endpoint:</b> <code>https://dti-class-api.onrender.com/class/compute</code><br>
-<b>Health endpoint:</b> <code>https://dti-class-api.onrender.com/health</code><br>
-<b>Boundary:</b> exploratory, non-canonical, not a likelihood evaluation, not a posterior comparison, and not a Planck validation pipeline.<br>
-<b>Current backend scope:</b> LCDM-like CLASS propagation only. <code>f_EDE</code> and <code>z_c</code> are passed for interface compatibility but are not used as AxiCLASS EDE microphysics in this minimal backend.
-</div>
-""", unsafe_allow_html=True)
-
-external_api_url = st.text_input(
-    "External CLASS API endpoint",
-    value="https://dti-class-api.onrender.com/class/compute",
-    key="external_class_api_endpoint_v606",
-)
-
-external_api_text = st.session_state.get("paper_text_widget", st.session_state.get("paper_text", ""))
-external_api_payload = extract_external_class_api_payload_v606(external_api_text)
-
-st.markdown("##### Payload sent to external API")
-_dti_arrow_safe_df_v1(pd.DataFrame([external_api_payload]), hide_index=True, width="stretch")
-
-if st.button("Run external CLASS API for current input model", key="run_external_class_api_v606", width="stretch", type="primary"):
+@st.fragment
+def _dti_render_external_class_sandbox():
+    st.header("9. External CLASS API sandbox")
     try:
-        if _dti_is_disabled_endpoint_literal_v1(external_api_url):
-            _dti_local_endpoint_disabled_notice_v1()
-            st.stop()
-        response = requests.post(external_api_url, json=external_api_payload, timeout=90)
-        st.session_state["external_class_api_result_v606"] = response.json()
-        st.session_state["external_class_api_http_status_v606"] = response.status_code
-    except Exception as exc:
-        st.session_state["external_class_api_result_v606"] = {
-            "status": "failed",
-            "message": repr(exc),
-            "boundary": {
-                "likelihood_evaluation": False,
-                "posterior_comparison": False,
-                "canonical_checkpoint_update": False,
-            },
-        }
-        st.session_state["external_class_api_http_status_v606"] = None
+        _dti_render_section9_visuals_v607()
+    except Exception as _dti_graph_exc_9_v607:
+        st.caption(f"Section 9 audit visualization unavailable: {_dti_graph_exc_9_v607}")
 
-external_api_result = st.session_state.get("external_class_api_result_v606")
-external_api_http_status = st.session_state.get("external_class_api_http_status_v606")
+    st.markdown("""
+    <div class="boundary-card">
+    <b>External compute mode:</b> this section sends the current parameter block to the public Render CLASS API backend.<br>
+    <b>Compute endpoint:</b> <code>https://dti-class-api.onrender.com/class/compute</code><br>
+    <b>Health endpoint:</b> <code>https://dti-class-api.onrender.com/health</code><br>
+    <b>Boundary:</b> exploratory, non-canonical, not a likelihood evaluation, not a posterior comparison, and not a Planck validation pipeline.<br>
+    <b>Current backend scope:</b> LCDM-like CLASS propagation only. <code>f_EDE</code> and <code>z_c</code> are passed for interface compatibility but are not used as AxiCLASS EDE microphysics in this minimal backend.
+    </div>
+    """, unsafe_allow_html=True)
 
-if external_api_result:
-    st.markdown("##### External CLASS API result")
-    st.caption(f"HTTP status: {external_api_http_status}")
+    external_api_url = st.text_input(
+        "External CLASS API endpoint",
+        value="https://dti-class-api.onrender.com/class/compute",
+        key="external_class_api_endpoint_v606",
+    )
 
-    status_value = str(external_api_result.get("status", "unknown"))
-    if status_value == "ok":
-        st.success("External CLASS API returned status: ok")
-    elif status_value == "unavailable":
-        st.warning("External CLASS API is available, but classy/PyCLASS is unavailable on the backend.")
-    else:
-        st.warning(f"External CLASS API returned status: {status_value}")
+    external_api_text = st.session_state.get("paper_text_widget", st.session_state.get("paper_text", ""))
+    external_api_payload = extract_external_class_api_payload_v606(external_api_text)
 
-    derived = external_api_result.get("derived", {})
-    if isinstance(derived, dict) and derived:
-        derived_rows = []
-        for key in [
-            "h",
-            "Omega_m_computed",
-            "A_s",
-            "sigma8_CLASS",
-            "S8_CLASS",
-            "rs_drag_Mpc_CLASS",
-            "age_Gyr_CLASS",
-        ]:
-            if key in derived:
-                derived_rows.append({"quantity": key, "value": derived.get(key)})
-        if derived_rows:
-            _dti_arrow_safe_df_v1(pd.DataFrame(derived_rows), hide_index=True, width="stretch")
+    st.markdown("##### Payload sent to external API")
+    _dti_arrow_safe_df_v1(pd.DataFrame([external_api_payload]), hide_index=True, width="stretch")
 
-    with st.expander("Raw external API response", expanded=False):
-        st.caption("Large arrays are summarized here to keep the UI readable. The CMB graph still uses the full real API arrays.")
-        _dti_render_summarized_raw_api_payload_v1(external_api_result)
+    if st.button("Run external CLASS API for current input model", key="run_external_class_api_v606", width="stretch", type="primary"):
+        st.session_state.pop("external_class_api_artifact_v606", None)
+        st.session_state.pop("external_class_api_storage_error_v606", None)
+        try:
+            if _dti_is_disabled_endpoint_literal_v1(external_api_url):
+                _dti_local_endpoint_disabled_notice_v1()
+                st.stop()
+            with st.spinner("Running CLASS calculation…"):
+                response = requests.post(external_api_url, json=external_api_payload, timeout=300)
+            st.session_state["external_class_api_result_v606"] = response.json()
+            st.session_state["external_class_api_http_status_v606"] = response.status_code
+            if response.ok and response.json().get("status") == "ok":
+                try:
+                    st.session_state["external_class_api_artifact_v606"] = save_run_artifact(
+                        route="class/compute",
+                        request=external_api_payload,
+                        response=response.json(),
+                    )
+                except Exception as storage_exc:
+                    st.session_state["external_class_api_storage_error_v606"] = str(storage_exc)
+        except Exception as exc:
+            st.session_state["external_class_api_result_v606"] = {
+                "status": "failed",
+                "message": repr(exc),
+                "boundary": {
+                    "likelihood_evaluation": False,
+                    "posterior_comparison": False,
+                    "canonical_checkpoint_update": False,
+                },
+            }
+            st.session_state["external_class_api_http_status_v606"] = None
 
-    # === DTI EXTERNAL RESULT DIRECT CMB GRAPH V1 ===
-    with st.expander("CMB spectra graph — real API arrays only", expanded=True):
-        _dti_render_real_api_cmb_svg_graph_v1(external_api_result)
-    # === END DTI EXTERNAL RESULT DIRECT CMB GRAPH V1 ===
+    external_api_result = st.session_state.get("external_class_api_result_v606")
+    external_api_http_status = st.session_state.get("external_class_api_http_status_v606")
+    store_status = get_run_artifact_store_status()["external_storage"]
+    st.caption(f"R2 storage configured: {store_status['configured']}")
+
+    artifact_metadata = st.session_state.get("external_class_api_artifact_v606")
+    if artifact_metadata:
+        st.caption(f"Run ID: {artifact_metadata['run_id']}")
+        st.code(artifact_metadata["artifact_sha256"], language="text")
+        storage = artifact_metadata["external_storage"]
+        if storage.get("configured") and storage.get("uploads") and all(
+            upload.get("uploaded") for upload in storage["uploads"]
+        ) and not storage.get("error"):
+            st.success("R2 save completed · artifact and indexes uploaded")
+        else:
+            st.warning("R2 save incomplete. Review storage details.")
+        with st.expander("Run artifact storage details"):
+            st.code(json.dumps(artifact_metadata, indent=2), language="json")
+    if st.session_state.get("external_class_api_storage_error_v606"):
+        st.error("Calculation returned successfully, but artifact storage failed.")
+        st.code(st.session_state["external_class_api_storage_error_v606"])
+
+    if external_api_result:
+        st.markdown("##### External CLASS API result")
+        st.caption(f"HTTP status: {external_api_http_status}")
+
+        status_value = str(external_api_result.get("status", "unknown"))
+        if status_value == "ok":
+            st.success("External CLASS API returned status: ok")
+        elif status_value == "unavailable":
+            st.warning("External CLASS API is available, but classy/PyCLASS is unavailable on the backend.")
+        else:
+            st.warning(f"External CLASS API returned status: {status_value}")
+
+        derived = external_api_result.get("derived", {})
+        if isinstance(derived, dict) and derived:
+            derived_rows = []
+            for key in [
+                "h",
+                "Omega_m_computed",
+                "A_s",
+                "sigma8_CLASS",
+                "S8_CLASS",
+                "rs_drag_Mpc_CLASS",
+                "age_Gyr_CLASS",
+            ]:
+                if key in derived:
+                    derived_rows.append({"quantity": key, "value": derived.get(key)})
+            if derived_rows:
+                _dti_arrow_safe_df_v1(pd.DataFrame(derived_rows), hide_index=True, width="stretch")
+
+        with st.expander("Raw external API response", expanded=False):
+            st.caption("Large arrays are summarized here to keep the UI readable. The CMB graph still uses the full real API arrays.")
+            _dti_render_summarized_raw_api_payload_v1(external_api_result)
+
+        # === DTI EXTERNAL RESULT DIRECT CMB GRAPH V1 ===
+        with st.expander("CMB spectra graph — real API arrays only", expanded=True):
+            _dti_render_real_api_cmb_svg_graph_v1(external_api_result)
+        # === END DTI EXTERNAL RESULT DIRECT CMB GRAPH V1 ===
+
+
+
+_dti_render_external_class_sandbox()
 
 
 st.header("10. Interpretation boundary")
@@ -12692,96 +12737,29 @@ def _dti_bounded_status_badge(value):
     return text
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def _dti_public_backend_health(base_url):
+    response = requests.get(base_url.rstrip("/") + "/health", timeout=20)
+    response.raise_for_status()
+    return response.json()
+
+
 def _render_dti_bounded_capability_status_panel(backend_base_url=None):
-    """
-    Render audited DTI backend capability status.
-
-    This panel is diagnostic/status-only. It does not run CLASS, generate spectra,
-    evaluate likelihoods, compute Planck chi2, perform posterior comparison,
-    validate physical CMB output, or claim perturbation closure.
-    """
-    import streamlit as st
-
     st.markdown("### DTI backend capability status")
-    st.caption(
-        "Bounded diagnostic capability status only. "
-        "No physical CMB validation, likelihood, Planck chi2, posterior comparison, "
-        "or perturbation-closure claim."
-    )
-
-    default_url = "https://dti-class-api.onrender.com"
-    base_url = backend_base_url or default_url
-
-    status_payload = None
-    error_text = None
-
+    base_url = backend_base_url or "https://dti-class-api.onrender.com"
     try:
-        import requests
-        r = requests.get(base_url.rstrip("/") + "/dti/capability-status", timeout=8)
-        if r.status_code == 200:
-            status_payload = r.json()
-        else:
-            error_text = f"Capability endpoint returned HTTP {r.status_code}"
-    except Exception as exc:
-        error_text = f"Capability endpoint unavailable: {exc}"
-
-    if status_payload is None:
-        st.warning("DTI capability endpoint is not available in this session.")
-        if error_text:
-            st.caption(error_text)
-        st.info(
-            "Boundary retained: this panel does not run CLASS, generate spectra, "
-            "evaluate likelihoods, or claim physical validation."
-        )
+        health = _dti_public_backend_health(base_url)
+    except (requests.RequestException, ValueError) as exc:
+        st.warning("Backend health check could not complete.")
+        st.caption(str(exc))
         return
+    st.table([
+        {"item": "Service status", "status": health.get("status", "unknown")},
+        {"item": "CLASS available", "status": str(health.get("classy_available", False))},
+        {"item": "API version", "status": str(health.get("version", "unknown"))},
+    ])
+    st.caption("Service availability is checked through /health. Scientific computation is tested by an explicit run.")
 
-    fields = status_payload.get("status_fields", {})
-    boundaries = status_payload.get("boundaries", {})
-    provenance = status_payload.get("provenance", {})
-
-    rows = [
-        ("Compile gate", fields.get("compile_gate", "UNKNOWN"), "no physics claim"),
-        ("Short-root smoke", fields.get("short_root_smoke", "UNKNOWN"), "no physics claim"),
-        ("perturbations_derivs reached", fields.get("derivs_entry_reached", "UNKNOWN"), "diagnostic path only"),
-        ("Guard zone reached", fields.get("guard_zone_reached", "UNKNOWN"), "diagnostic path only"),
-        ("V1C hook reached", fields.get("v1c_hook_reached", "UNKNOWN"), "diagnostic path only"),
-        ("Numeric hygiene", fields.get("numeric_hygiene", "UNKNOWN"), "log hygiene only"),
-        ("Diagnostic response", fields.get("probe_response", "UNKNOWN"), "not non-inertness proof"),
-        ("Non-inertness", fields.get("non_inertness_status", "UNKNOWN"), "not established"),
-        ("Physical validation", fields.get("physical_validation", "NOT_OPENED"), "not run"),
-        ("Likelihood", fields.get("likelihood_status", "NOT_OPENED"), "not run"),
-        ("Planck chi2", fields.get("planck_chi2_status", "NOT_OPENED"), "not run"),
-        ("Posterior comparison", fields.get("posterior_comparison", "NOT_OPENED"), "not run"),
-        ("Closure claim", fields.get("closure_claim", "NO"), "none"),
-        ("Public claim level", fields.get("public_claim_level", "BOUNDED_DIAGNOSTIC_ONLY"), "bounded diagnostic only"),
-    ]
-
-    st.table(
-        [
-            {"item": name, "status": _dti_bounded_status_badge(value), "boundary": boundary}
-            for name, value, boundary in rows
-        ]
-    )
-
-    with st.expander("DTI capability provenance and no-claim boundary", expanded=False):
-        st.json(
-            {
-                "classification": status_payload.get("classification"),
-                "schema_name": status_payload.get("schema_name"),
-                "provenance": provenance,
-                "boundaries": boundaries,
-                "no_claims": {
-                    "class_run_from_panel": False,
-                    "cmb_generation": False,
-                    "physical_validation": False,
-                    "likelihood": False,
-                    "planck_chi2": False,
-                    "posterior_comparison": False,
-                    "perturbation_closure_claim": False,
-                    "hubble_tension_solution_claim": False,
-                },
-            }
-        )
 
 # DTI_REAL_APP_UI_BOUNDED_STATUS_PANEL_PATCH_V1_END
 
@@ -14123,7 +14101,11 @@ try:
             / "local_embedded_payload_viewer_safe_v5.py"
         )
         if _DTI_VIEWER.exists():
-            _DTI_runpy.run_path(str(_DTI_VIEWER), run_name="__main__")
+            _DTI_runpy.run_path(
+                str(_DTI_VIEWER),
+                init_globals={"DTI_EMBEDDED_VIEW": True},
+                run_name="__main__",
+            )
         else:
             _DTI_st.error("SAFE V5 embedded viewer file is missing.")
 except Exception as _dti_inline_safe_v5_exc:

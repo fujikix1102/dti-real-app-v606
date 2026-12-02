@@ -5,11 +5,12 @@ import streamlit as st
 
 BASE = Path(__file__).resolve().parent
 
-st.set_page_config(
-    page_title="DTI Local Payload Viewer SAFE V5",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
+if not globals().get("DTI_EMBEDDED_VIEW", False):
+    st.set_page_config(
+        page_title="DTI Local Payload Viewer SAFE V5",
+        layout="wide",
+        initial_sidebar_state="collapsed",
+    )
 
 BOUNDARY_TEXT = (
     "Display only. No new MCMC. No CLASS. No likelihood. "
