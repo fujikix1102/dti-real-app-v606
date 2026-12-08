@@ -1,6 +1,7 @@
 import ast
 import hashlib
 import json
+import pytest
 from pathlib import Path
 
 from dti_ui_v1.services.legacy_runtime import (
@@ -54,6 +55,15 @@ def test_artifact_hash_and_r2_uploads(tmp_path, monkeypatch):
     assert hashlib.sha256(canonical).hexdigest() == digest
     assert len(uploaded) == 3
     assert result["external_storage"]["error"] is None
+    saved = json.loads(Path(result["path"]).read_text())
+    monkeypatch.setattr(run_store, "load_external_run_artifact", lambda key: saved)
+    verified = run_store.verify_external_run_artifact("test/artifact.json", saved["run_id"], digest)
+    assert verified["verified"] is True
+    with pytest.raises(ValueError, match="run_id_mismatch"):
+        run_store.verify_external_run_artifact("test/artifact.json", "wrong-run", digest)
+    saved["request"]["H0"] = 73.0
+    with pytest.raises(ValueError, match="sha256_mismatch"):
+        run_store.verify_external_run_artifact("test/artifact.json", saved["run_id"], digest)
 
 
 def test_sandbox_is_single_fragment_and_health_route_exists():

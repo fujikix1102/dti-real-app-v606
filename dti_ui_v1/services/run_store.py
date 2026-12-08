@@ -619,6 +619,19 @@ def load_external_run_artifact(artifact_key: str) -> dict[str, Any]:
     return payload
 
 
+def verify_external_run_artifact(artifact_key: str, expected_run_id: str, expected_sha256: str) -> dict[str, Any]:
+    artifact = load_external_run_artifact(artifact_key)
+    core = {key: value for key, value in artifact.items() if key != "artifact_sha256"}
+    canonical = json.dumps(core, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8")
+    digest = hashlib.sha256(canonical).hexdigest()
+    if artifact.get("run_id") != expected_run_id:
+        raise ValueError("r2_readback_run_id_mismatch")
+    if digest != expected_sha256 or digest != artifact.get("artifact_sha256"):
+        raise ValueError("r2_readback_sha256_mismatch")
+    return {"run_id": expected_run_id, "artifact_sha256": digest, "verified": True}
+
+
 def rebuild_external_run_index_from_runtime(limit: int = 200) -> dict[str, Any]:
     external = _external_storage_context()
     if not external["configured"] or external["backend"] != "r2":

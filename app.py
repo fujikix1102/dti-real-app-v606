@@ -14,6 +14,7 @@ from dti_ui_v1.services.legacy_runtime import (
 from dti_ui_v1.services.run_store import (
     get_run_artifact_store_status,
     save_run_artifact,
+    verify_external_run_artifact,
 )
 
 
@@ -12468,6 +12469,17 @@ def _dti_render_external_class_sandbox():
             st.warning("R2 save incomplete. Review storage details.")
         with st.expander("Run artifact storage details"):
             st.code(json.dumps(artifact_metadata, indent=2), language="json")
+        artifact_key = next((upload.get("key") for upload in storage.get("uploads", [])
+                             if upload.get("uploaded") and str(upload.get("key", "")).endswith("/artifact.json")), None)
+        if artifact_key and st.button("Verify saved R2 artifact", key="verify_external_class_r2_v606"):
+            try:
+                verification = verify_external_run_artifact(
+                    artifact_key, artifact_metadata["run_id"], artifact_metadata["artifact_sha256"])
+                st.success("R2 readback SHA-256 verified")
+                st.code(json.dumps(verification, indent=2), language="json")
+            except Exception as verification_exc:
+                st.error("R2 readback verification failed")
+                st.code(str(verification_exc))
     if st.session_state.get("external_class_api_storage_error_v606"):
         st.error("Calculation returned successfully, but artifact storage failed.")
         st.code(st.session_state["external_class_api_storage_error_v606"])
