@@ -67,3 +67,16 @@ def test_sandbox_is_single_fragment_and_health_route_exists():
     assert '"/dti/capability-status"' not in source
     assert 'f"{base}/axiclass/status"' not in source
     assert 'init_globals={"DTI_EMBEDDED_VIEW": True}' in source
+
+
+def test_target_fede_display_preserves_four_decimal_places():
+    tree = ast.parse((ROOT / "app.py").read_text())
+    inputs = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+              and isinstance(node.func, ast.Attribute) and node.func.attr == "number_input"
+              and any(keyword.arg == "key" and isinstance(keyword.value, ast.Constant)
+                      and keyword.value.value == "target_f_EDE" for keyword in node.keywords)]
+    assert len(inputs) == 1
+    options = {keyword.arg: ast.literal_eval(keyword.value) for keyword in inputs[0].keywords}
+    assert options["format"] == "%.4f"
+    assert options["format"] % 0.082 == "0.0820"
+    assert options["format"] % 0.0162 == "0.0162"

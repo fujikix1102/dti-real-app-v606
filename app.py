@@ -10153,7 +10153,7 @@ with st.expander("TARGET_MODEL form", expanded=True):
     cols = st.columns(5)
     with cols[0]:
         st.number_input("H0", min_value=40.0, max_value=90.0, step=0.01, key="target_H0")
-        st.number_input("f_EDE", min_value=0.0, max_value=0.30, step=0.001, key="target_f_EDE")
+        st.number_input("f_EDE", min_value=0.0, max_value=0.30, step=0.001, format="%.4f", key="target_f_EDE")
     with cols[1]:
         st.number_input("omega_cdm", min_value=0.05, max_value=0.20, step=0.0001, format="%.5f", key="target_omega_cdm")
         st.number_input("omega_b", min_value=0.015, max_value=0.035, step=0.0001, format="%.5f", key="target_omega_b")
