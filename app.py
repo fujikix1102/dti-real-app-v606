@@ -9031,7 +9031,9 @@ def apply_pending_paper_text():
 
 
 def sync_form_from_text():
-    df = parse_blocks(st.session_state.paper_text)
+    text = st.session_state.get("paper_text_widget", st.session_state.get("paper_text", ""))
+    st.session_state["paper_text"] = text
+    df = parse_blocks(text)
     target = first_block_dict(df, "TARGET_MODEL")
     lcdm = first_block_dict(df, "LCDM")
 
@@ -9051,6 +9053,8 @@ def sync_form_from_text():
         v = target.get(p, np.nan)
         if not np.isnan(v):
             st.session_state[k] = float(v)
+            if p in _DTI_UI_PARAM_ORDER_V1:
+                st.session_state["dti_ui_candidate_" + p] = float(v)
 
     lcdm_mapping = {
         "H0": "lcdm_H0",
@@ -9067,6 +9071,8 @@ def sync_form_from_text():
         v = lcdm.get(p, np.nan)
         if not np.isnan(v):
             st.session_state[k] = float(v)
+            if p in _DTI_UI_PARAM_ORDER_V1:
+                st.session_state["dti_ui_reference_" + p] = float(v)
 
 
 def form_to_text():
@@ -10092,9 +10098,7 @@ with st.sidebar:
         st.caption("After editing the TARGET_MODEL block, use this button to load the values into the form.")
         # DTI_TEXT_TO_FORM_COMPACT_EN_GUIDE_V1
         st.caption("Step 1: edit the TARGET_MODEL block, then apply it to the form.")
-        if st.button("Apply text to form", width="stretch", key="sidebar_text_to_form_v606", type="primary"):
-            sync_form_from_text()
-            st.rerun()
+        st.button("Apply text to form", width="stretch", key="sidebar_text_to_form_v606", type="primary", on_click=sync_form_from_text)
     with col_sidebar_2:
         if st.button("Form to text", width="stretch", key="sidebar_form_to_text_v606"):
             st.session_state["pending_paper_text"] = form_to_text()

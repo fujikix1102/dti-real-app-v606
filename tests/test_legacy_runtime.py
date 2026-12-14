@@ -2,6 +2,7 @@ import ast
 import hashlib
 import json
 import pytest
+from types import SimpleNamespace
 from pathlib import Path
 
 from dti_ui_v1.services.legacy_runtime import (
@@ -13,6 +14,32 @@ from dti_ui_v1.services import run_store
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_apply_text_updates_both_widget_namespaces_before_rerender():
+    tree = ast.parse((ROOT / "app.py").read_text())
+    sync = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "sync_form_from_text")
+    state = {"paper_text": "stale", "paper_text_widget": "edited",
+             "dti_ui_candidate_H0": 72.9, "dti_ui_candidate_f_EDE": 0.082}
+    profiles = {"TARGET_MODEL": {"H0": 68.4, "f_EDE": 0.0162, "z_c": 3200},
+                "LCDM": {"H0": 67.0}}
+    namespace = {"st": SimpleNamespace(session_state=state),
+                 "np": SimpleNamespace(nan=float("nan"), isnan=lambda v: v != v),
+                 "parse_blocks": lambda text: profiles if text == "edited" else {},
+                 "first_block_dict": lambda data, key: data.get(key, {}),
+                 "_DTI_UI_PARAM_ORDER_V1": ["H0", "f_EDE"]}
+    exec(compile(ast.Module(body=[sync], type_ignores=[]), "app.py", "exec"), namespace)
+    namespace["sync_form_from_text"]()
+    assert state["paper_text"] == "edited"
+    assert state["target_H0"] == state["dti_ui_candidate_H0"] == 68.4
+    assert state["target_f_EDE"] == state["dti_ui_candidate_f_EDE"] == 0.0162
+    assert state["target_z_c"] == 3200
+    assert state["lcdm_H0"] == state["dti_ui_reference_H0"] == 67.0
+    button = next(n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                  and any(k.arg == "key" and isinstance(k.value, ast.Constant)
+                          and k.value.value == "sidebar_text_to_form_v606" for k in n.keywords))
+    assert any(k.arg == "on_click" and isinstance(k.value, ast.Name)
+               and k.value.id == "sync_form_from_text" for k in button.keywords)
 
 
 def test_public_probe_preserves_amplitude_and_selects_vanilla():
