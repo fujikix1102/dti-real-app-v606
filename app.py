@@ -12403,14 +12403,25 @@ def _dti_render_external_class_sandbox():
     <b>Compute endpoint:</b> <code>https://dti-class-api.onrender.com/class/compute</code><br>
     <b>Health endpoint:</b> <code>https://dti-class-api.onrender.com/health</code><br>
     <b>Boundary:</b> exploratory, non-canonical, not a likelihood evaluation, not a posterior comparison, and not a Planck validation pipeline.<br>
-    <b>Current backend scope:</b> LCDM-like CLASS propagation only. <code>f_EDE</code> and <code>z_c</code> are passed for interface compatibility but are not used as AxiCLASS EDE microphysics in this minimal backend.
+    <b>Calculation modes:</b> CLASS uses the base cosmology; its f_EDE and z_c fields are recorded for compatibility. AxiCLASS EDE passes f_EDE and z_c into the axion scalar-field solver using n=3 and initial angle=2.8.
     </div>
     """, unsafe_allow_html=True)
 
+    engine = st.radio("Calculation engine", ["CLASS", "AxiCLASS EDE"],
+                      horizontal=True, key="external_class_engine_v1")
+    route = "axiclass/compute" if engine == "AxiCLASS EDE" else "class/compute"
+    if st.session_state.get("external_class_last_engine_v1") != engine:
+        for result_key in ("external_class_api_result_v606", "external_class_api_http_status_v606",
+                           "external_class_api_artifact_v606", "external_class_api_storage_error_v606"):
+            st.session_state.pop(result_key, None)
+        st.session_state["external_class_last_engine_v1"] = engine
+    if engine == "AxiCLASS EDE":
+        st.caption("Axion EDE: n=3, initial angle=2.8. f_EDE and z_c feed the solver; z_c must be 500–100000. f_EDE=0 selects the baseline.")
+
     external_api_url = st.text_input(
         "External CLASS API endpoint",
-        value="https://dti-class-api.onrender.com/class/compute",
-        key="external_class_api_endpoint_v606",
+        value=f"https://dti-class-api.onrender.com/{route}",
+        key=f"external_class_api_endpoint_v606_{engine}",
     )
 
     external_api_text = st.session_state.get("paper_text_widget", st.session_state.get("paper_text", ""))
@@ -12433,7 +12444,7 @@ def _dti_render_external_class_sandbox():
             if response.ok and response.json().get("status") == "ok":
                 try:
                     st.session_state["external_class_api_artifact_v606"] = save_run_artifact(
-                        route="class/compute",
+                        route=route,
                         request=external_api_payload,
                         response=response.json(),
                     )
