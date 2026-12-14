@@ -9337,9 +9337,9 @@ def _dti_cmb_likelihood_capability_matrix_v1(payload):
 
     add_row(
         "AxiCLASS/EDE microphysics",
-        "NO" if interface_only else "UNKNOWN",
+        "YES" if payload.get("ede_active") is True else ("NO" if payload.get("ede_active") is False or interface_only else "UNKNOWN"),
         boundary_note if boundary_note else "No backend boundary note available",
-        "Current backend note indicates f_EDE/z_c are interface-only when stated."
+        "Activity follows the backend ede_active field and effective solver parameters."
     )
 
     add_row(
@@ -9673,8 +9673,9 @@ def _dti_render_real_api_cmb_svg_graph_v1(payload=None):
     st.warning(
         "Boundary: this graph displays CLASS/PyCLASS spectra arrays returned by the API. "
         "It does not compute Planck chi2, does not evaluate likelihoods, does not compare posteriors, "
-        "does not validate Planck or JWST, and does not activate AxiCLASS/EDE microphysics."
+        "does not validate Planck or JWST."
     )
+    st.caption(f"Backend engine: {payload.get('engine', 'unknown')}; EDE active: {payload.get('ede_active', 'unknown')}")
 
     with st.expander("CMB array availability audit", expanded=False):
         rows = [
